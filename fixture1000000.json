@@ -1,0 +1,43 @@
+{
+  "seconds": 13.554278500028886,
+  "rows_per_second": 221332,
+  "source_total_rejected": [
+    [
+      "ledger",
+      999999,
+      0
+    ],
+    [
+      "settlements",
+      1000000,
+      2
+    ],
+    [
+      "transactions",
+      1000001,
+      9
+    ]
+  ],
+  "results": {
+    "MISMATCH": 1,
+    "MISSING_SETTLEMENT": 1,
+    "MISSING_LEDGER": 1,
+    "OK": 999988,
+    "INVALID": 9
+  },
+  "history": [
+    [
+      1,
+      0,
+      "demo-maker"
+    ]
+  ],
+  "wall_seconds": 14.495379599975422,
+  "wall_rows_per_second": 206962,
+  "environment": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.10",
+  "duckdb": "1.4.3",
+  "aggregate_ms": 20.421599969267845,
+  "snapshot_ms": 2.0887000719085336,
+  "balance": "500994987.22"
+}
