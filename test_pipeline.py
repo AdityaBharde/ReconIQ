@@ -72,3 +72,21 @@ class Pipeline(unittest.TestCase):
         self.assertIn('v1 DATE',r.explain(self.db,'test','2'))
         self.assertIn('MISMATCH',r.explain(self.db,'test','11'))
         self.assertEqual(r.explain(self.db,'test','900'),'Insufficient evidence')
+
+    def test_missing_transaction(self):
+        path=Path('input/transactions.csv')
+        path.write_text(''.join(line for line in path.read_text().splitlines(True) if not line.startswith('13,')))
+        self.assertEqual(self.load()['results']['MISSING_TRANSACTION'],1)
+
+    def test_amount_ceiling(self):
+        path=Path('input/ledger.csv')
+        path.write_text(path.read_text().replace(',1.13',',10000000.01'))
+        self.load()
+        self.assertEqual(self.q("select rule from quarantine where id='13'").fetchone()[0],'LIMIT')
+
+    def test_daily(self):
+        from simulate import simulate
+        simulate('daily',100,20260101)
+        r.run(self.db,'day1','daily','maker')
+        self.assertEqual(self.q("select count(distinct d) from standardized").fetchone()[0],1)
+        self.assertEqual(str(self.q("select min(d) from standardized").fetchone()[0]),'2026-01-01')

@@ -17,6 +17,8 @@ RULES = {
     'LIMIT': 'Amount must be positive and at most 10000000. Verify units.',
     'ACCOUNT': 'Account is absent from A0 through A99. Check the account mapping.',
     'DUPLICATE': 'Repeated identifier in this source. Compare all copies before resubmitting.',
+    'INVALID': 'One or more rows failed validation. Inspect quarantine.',
+    'ATTRIBUTE_MISMATCH': 'Compare account, date, category and currency across sources.',
     'MISMATCH': 'Amounts differ. Compare tx, settlement and book with original postings.'
 }
 
@@ -51,7 +53,10 @@ def run(db, batch, folder, actor, interrupt=False):
     manifest = []
     for src in SOURCES:
         paths = [Path(folder)/(src+ext) for ext in ('.csv','.parquet')]
-        path, = [p for p in paths if p.is_file()]
+        found = [p for p in paths if p.is_file()]
+        if len(found) != 1:
+            raise ValueError(f'Expected exactly one CSV or Parquet file for {src}')
+        path = found[0]
         manifest.append((src,path,hashlib.sha256(path.read_bytes()).hexdigest()))
     old = db.execute('select status from batches where batch=?',[batch]).fetchone()
     if old:

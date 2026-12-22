@@ -1,5 +1,6 @@
 """Read-only local investigation API. No approval or balance mutation routes."""
 import os
+from datetime import date
 import httpx
 import duckdb
 from fastapi import FastAPI, HTTPException
@@ -28,10 +29,12 @@ def investigate(batch: str,key: str):
 
 
 @app.get('/reports/{batch}/{revision}')
-def report(batch: str,revision: int):
+def report(batch: str,revision: int,day: date | None=None,category: str | None=None,currency: str | None=None):
     with warehouse() as pg:
         rows=pg.execute("""select day,category,currency,records,balance::text from summary
-            where batch=%s and rev=%s order by day,category,currency""",(batch,revision)).fetchall()
+            where batch=%s and rev=%s and day=coalesce(%s,day) and category=coalesce(%s,category)
+            and currency=coalesce(%s,currency) order by day,category,currency""",
+            (batch,revision,day,category,currency)).fetchall()
         if not pg.execute('select 1 from publications where batch=%s and rev=%s',(batch,revision)).fetchone():
             raise HTTPException(404,'No published report')
         return {'columns':['date','category','currency','count','balance'],'rows':rows}

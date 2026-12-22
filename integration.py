@@ -16,6 +16,12 @@ class Demo(unittest.TestCase):
             self.assertEqual(client.get('/reports/fixture100000/2').status_code,404)
             self.assertEqual(sum(r[3] for r in client.get('/reports/fixture100000/1').json()['rows']),99988)
 
+    def test_report_filter(self):
+        with TestClient(app) as client:
+            rows=client.get('/reports/fixture100000/1?day=2026-01-14&currency=INR').json()['rows']
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0][:3],['2026-01-14','CARD','INR'])
+
     def test_warehouse(self):
         self.assertEqual(publish('fixture100000',1),'Already published')
         with self.assertRaises(RaiseException), warehouse() as pg:

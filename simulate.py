@@ -9,6 +9,7 @@ from decimal import Decimal
 
 
 def simulate(folder,n=100000,seed=42):
+    business_day=date.fromisoformat(str(seed)) if len(str(seed))==8 else None
     rng=random.Random(seed)
     folder=Path(folder)
     folder.mkdir(parents=True,exist_ok=True)
@@ -24,7 +25,7 @@ def simulate(folder,n=100000,seed=42):
             category=rng.choices(['UPI','CARD','NEFT','IMPS'],[55,25,10,10])[0]
             cents=min(900000000,max(1,round(rng.lognormvariate(11,1.4))))
             amount=Decimal(cents).scaleb(-2)
-            row=[key,f'A{rng.randrange(100)}',date(2025,1,1)+timedelta(days=rng.randrange(365)),
+            row=[key,f'A{rng.randrange(100)}',business_day or date(2025,1,1)+timedelta(days=rng.randrange(365)),
                  category,rng.choices(['INR','USD'],[98,2])[0],amount]
             issue=rng.choices(['OK','MISSING_LEDGER','MISMATCH','INVALID'],[97,1,1,1])[0]
             files['labels'].writerow([key,issue])
@@ -40,4 +41,4 @@ def simulate(folder,n=100000,seed=42):
 
 
 if __name__=='__main__':
-    simulate(sys.argv[1],int(sys.argv[2]))
+    simulate(sys.argv[1],int(sys.argv[2]),int(sys.argv[3]) if len(sys.argv)>3 else 42)
