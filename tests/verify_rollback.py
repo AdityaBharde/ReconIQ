@@ -28,6 +28,9 @@ class Integrity(unittest.TestCase):
             recon.transition(db,batch,1,'test-checker',2)
             db.execute("update standardized set money=money+0.01 where id='13' and src='ledger'")
         with patch.dict(os.environ,WAREHOUSE_PASSWORD=db_password):
+            # Commit the schema first so rollback leaves an empty table on fresh CI databases.
+            with warehouse() as pg:
+                pg.execute((recon.ROOT / "warehouse.sql").read_text(encoding="utf-8-sig"))
             self.assertRaisesRegex(ValueError,'Warehouse aggregate mismatch',publish,batch,1)
             with warehouse() as pg:
                 self.assertEqual(pg.execute("select count(*) from publications where batch=%s",(batch,)).fetchone()[0],0)
