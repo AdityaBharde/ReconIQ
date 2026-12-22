@@ -1,0 +1,6 @@
+.venv
+.git
+.env
+work
+__pycache__
+*.json
