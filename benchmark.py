@@ -9,7 +9,7 @@ from generate import generate
 
 
 def benchmark(n):
-    batch = f'fixture{n}'
+    batch = f'spark{n}'
     folder = Path('work/input')/batch
     generate(folder,n)
     with recon.connect() as db:
@@ -20,7 +20,7 @@ def benchmark(n):
             raise ValueError('Use a clean work directory for a fresh benchmark')
         assert info['results']==dict(OK=n-12,INVALID=9,MISSING_LEDGER=1,MISSING_SETTLEMENT=1,MISMATCH=1)
         assert sum(row[2] for row in info['source_total_rejected'])==11
-        info.update(wall_seconds=elapsed,wall_rows_per_second=int(3*n/elapsed),
+        info.update(spark=__import__('pyspark').__version__,wall_seconds=elapsed,wall_rows_per_second=int(3*n/elapsed),
                     environment=platform.platform(),python=platform.python_version(),duckdb=recon.duckdb.__version__)
         old = """select day,category,currency,sum(tx),count(*) from reconciliation
             where result='OK' and batch=? group by all order by all"""

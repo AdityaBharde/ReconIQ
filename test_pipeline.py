@@ -8,6 +8,10 @@ import recon as r
 from generate import generate
 
 
+def run_case(*args,**kwargs):
+    return r.run(*args,engine=os.getenv('TEST_ENGINE','reference'),**kwargs)
+
+
 class Pipeline(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -20,7 +24,7 @@ class Pipeline(unittest.TestCase):
         self.q = self.db.execute
 
     def load(self):
-        return r.run(self.db,'test','input','maker')
+        return run_case(self.db,'test','input','maker')
 
     def test_rules(self):
         self.load()
@@ -39,7 +43,7 @@ class Pipeline(unittest.TestCase):
 
     def test_retry(self):
         with self.assertRaises(RuntimeError):
-            r.run(self.db,'test','input','maker',interrupt=True)
+            run_case(self.db,'test','input','maker',interrupt=True)
         self.assertEqual(r.status(self.db,'test')[0],'FAILED')
         self.assertEqual(self.q('select count(*) from reports').fetchone()[0],0)
         self.load()
@@ -52,7 +56,13 @@ class Pipeline(unittest.TestCase):
 
     def test_parquet(self):
         self.load()
-        self.assertEqual(r.run(self.db,'second','work/raw/test','maker')['results']['OK'],4)
+        folder='work/raw/test'
+        if os.getenv('TEST_ENGINE')=='spark':
+            folder='parquet'
+            Path(folder).mkdir()
+            for src in r.SOURCES:
+                self.q(f"copy (from read_parquet('work/layers/test/raw/{src}/part-*.parquet')) to 'parquet/{src}.parquet' (format parquet)")
+        self.assertEqual(run_case(self.db,'second',folder,'maker')['results']['OK'],4)
 
     def test_approval(self):
         self.load()
@@ -87,6 +97,6 @@ class Pipeline(unittest.TestCase):
     def test_daily(self):
         from simulate import simulate
         simulate('daily',100,20260101)
-        r.run(self.db,'day1','daily','maker')
+        run_case(self.db,'day1','daily','maker')
         self.assertEqual(self.q("select count(distinct d) from standardized").fetchone()[0],1)
         self.assertEqual(str(self.q("select min(d) from standardized").fetchone()[0]),'2026-01-01')

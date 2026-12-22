@@ -13,7 +13,7 @@ def verify(batch):
         'spark.sql.shuffle.partitions','4').config('spark.ui.enabled','false').getOrCreate()
     try:
         for src in SOURCES:
-            path=Path('work/raw')/batch/(src+'.parquet')
+            path=Path('work/layers')/batch/'raw'/src
             spark.read.parquet(path.resolve().as_uri()).createOrReplaceTempView(src)
             spark.sql(f"""
               with cleaned as (

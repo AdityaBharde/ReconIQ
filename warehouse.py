@@ -30,8 +30,14 @@ def publish(batch,rev):
             if saved != evidence:
                 raise ValueError('Conflicting revision')
             return 'Already published'
+        days=db.execute("select distinct day from facts where batch=?",[batch]).fetchall()
+        with pg.cursor() as cur:
+            cur.executemany("""insert into dim_day
+                 select d,date_trunc('month',d)::date,extract(year from d),extract(isodow from d)
+                 from (values (%s::date)) t(d) on conflict do nothing""",days)
         for table,query,args in [
             ('sources','select src,filename,checksum,arrived from files where batch=?',[batch]),
+            ('fact_payment','select src,id,day,account,category,currency,amount from facts where batch=?',[batch]),
             ('events','select step,actor,logged from audit where batch=? and rev=?',[batch,rev]),
             ('items','select id,day,account,currency,category,tx,settlement,book,result from reconciliation where batch=?',[batch]),
             ('rejects','select src,id,rule from quarantine where batch=?',[batch]),
@@ -48,7 +54,20 @@ def publish(batch,rev):
             (select * from computed except all select * from saved)
             union all (select * from saved except all select * from computed)""",
             (batch,rev,batch,rev)).fetchone()
-        if difference:
+        # Independent three-way join at source grain verifies the curated result.
+        # A freshly loaded table can lack statistics until autovacuum runs.
+        pg.execute('analyze fact_payment')
+        pg.execute("set local statement_timeout='60s'")
+        mismatch=pg.execute("""with verified as (
+            select day,category,currency,count(*) records,sum(amount) balance
+            from fact_transactions join fact_settlements using(batch,rev,id,day,account,category,currency,amount)
+            join fact_ledger using(batch,rev,id,day,account,category,currency,amount)
+            where batch=%s and rev=%s group by day,category,currency
+            ), saved as (select day,category,currency,records,balance from summary where batch=%s and rev=%s)
+            (select * from verified except all select * from saved)
+            union all (select * from saved except all select * from verified)""",
+            (batch,rev,batch,rev)).fetchone()
+        if difference or mismatch:
             raise ValueError('Warehouse aggregate mismatch')
         return pg.execute('select sum(records),sum(balance) from summary where batch=%s and rev=%s',
                           (batch,rev)).fetchone()

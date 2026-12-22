@@ -24,7 +24,8 @@ def investigate(batch: str,key: str):
             return {'evidence':evidence}
         rows=db.execute("""select src,day,account,category,currency,amount,rule
             from standardized where batch=? and id=? order by src limit 20""",[batch,key]).fetchall()
-    return {'evidence':evidence,'fields':['source','day','account','category','currency','amount','rule'],
+        meta=db.execute('select src,filename,checksum from files where batch=? order by src',[batch]).fetchall()
+    return {'sources':meta,'evidence':evidence,'fields':['source','day','account','category','currency','amount','rule'],
             'records':rows,'cause':'Unconfirmed. Human investigation required.'}
 
 
@@ -55,17 +56,40 @@ def assistant(batch: str,key: str):
     """A local Ollama model can prioritize one retrieved explanation only."""
     result=investigate(batch,key)
     lines=result['evidence'].splitlines()
+    # Prefer the underlying validation failure over the generic INVALID group marker.
+    specific=[line for line in lines if ' reconciliation v1 INVALID:' not in line]
+    lines=specific or lines
     model=os.getenv('OLLAMA_MODEL')
     if not model or result['evidence']=='Insufficient evidence':
         return result
     try:
         res=httpx.post('http://127.0.0.1:11434/api/generate',json=dict(model=model,
-            prompt='Choose the most specific rule to investigate. Return only its zero-based index. '+str(list(enumerate(lines))),
-            stream=False),timeout=15)
+            prompt='Prioritize the most specific recorded failure. Select its zero-based index. '+str(list(enumerate(lines))),
+            format={'type':'object','properties':{'index':{'type':'integer','enum':list(range(len(lines)))}},
+                    'required':['index']},options={'temperature':0,'num_predict':32},keep_alive='2m',
+            stream=False),timeout=90)
         res.raise_for_status()
-        idx=int(res.json()['response'])
-        if 0<=idx<len(lines):
+        idx=__import__('json').loads(res.json()['response'])['index']
+        if type(idx) is int and 0<=idx<len(lines):
             result['model_priority']=lines[idx]
     except (httpx.HTTPError,KeyError,ValueError,TypeError):
         result['model_priority']='Unavailable'
     return result
+
+@app.get('/reports/{batch}/{revision}/exceptions')
+def exceptions(batch: str,revision: int):
+    with warehouse() as pg:
+        return pg.execute("""select scope,classification,records from exception_summary
+            where batch=%s and rev=%s order by scope,classification""",(batch,revision)).fetchall()
+
+
+@app.get('/reports/{batch}/{revision}/aggregate')
+def aggregate(batch: str,revision: int,period: str='day',by_category: bool=True):
+    periods={'day':'day','month':"date_trunc('month',day)::date",'year':"date_trunc('year',day)::date"}
+    if period not in periods:
+        raise HTTPException(422,'Expected day, month or year')
+    category='category' if by_category else "'ALL'::text"
+    with warehouse() as pg:
+        return pg.execute(f"""select {periods[period]},{category},currency,sum(records)::bigint,sum(balance)::text
+                    from summary where batch=%s and rev=%s group by 1,2,3 order by 1,2,3""",
+                    (batch,revision)).fetchall()

@@ -1,89 +1,100 @@
 # ReconIQ
 
-Local synthetic payment reconciliation and reporting demo. No customer data, official submissions or live payment connections.
-
-## Results
-
-Windows 11, Python 3.12.10, DuckDB 1.4.3. Each batch used three generated CSVs. One wall-clock run per size includes hashing, Parquet landing, SQL validation, reconciliation, draft creation, commit and status queries. It excludes generation, opening the database and publishing to PostgreSQL.
-
-| Source rows | Matched IDs | Seconds | Rows/s | Recompute | Read snapshot |
-|---:|---:|---:|---:|---:|---:|
-|300,000|99,988|2.06|145,654|8.84 ms|1.67 ms|
-|3,000,000|999,988|14.50|206,962|20.42 ms|2.09 ms|
-
-Report reads are medians of seven warm runs after one warm-up. benchmark.py checks equality with direct SQL aggregation. Snapshot creation costs time and space. Measurements are specific to this machine. See fixture100000.json and fixture1000000.json. Internal seconds exclude final commit and status, so use wall_seconds for comparisons. Both benchmarks used the deterministic fixture. The second, varied simulator had 97,010 matched, 984 invalid, 977 mismatched and 1,029 missing ledger entries. All 100,000 labels agreed.
-
-## Architecture
+Synthetic financial reconciliation and reporting for a single workstation. PySpark performs ETL and three-way matching. Airflow orchestrates daily batches. DuckDB stores local state, evidence and drafts. PostgreSQL stores approved reporting snapshots. The rules are illustrative and do not implement an official RBI submission.
 
 ```mermaid
 flowchart LR
-  CSV[Three CSV or Parquet sources] --> Raw[Parquet per batch]
-  Raw --> Stage[DuckDB standardized rows]
-  Stage --> Q[Quarantine]
-  Stage --> R[Reconciliation by batch and ID]
-  R --> T[Matched totals by day, category and currency]
-  T --> A[Draft then review then approval]
-  A --> Export[CSV]
-  A --> PG[PostgreSQL snapshots]
-  PG --> API[FastAPI reports and lineage]
-  Q --> API
+    A[Airflow daily logical date] --> B[Three CSV or Parquet inputs]
+    B --> C[Spark raw Parquet]
+    C --> D[Spark standardized Parquet]
+    D --> E[Quarantine by rule]
+    D --> F[Spark SQL reconciliation]
+    F --> G[Curated Parquet]
+    G --> H[DuckDB versioned draft]
+    H --> I[Review then approval]
+    I --> J[PostgreSQL dimensional warehouse]
+    I --> K[CSV and exception summary]
+    J --> L[FastAPI reports and lineage]
+    E --> M[Evidence lookup and optional Ollama ranking]
 ```
 
-## Reproduce from a clean checkout in PowerShell
+## Reproduce on Windows
 
-Use Python 3.12 and Docker Compose. On the existing workstation the environment, .env and populated demo already exist. Skip initialization and benchmarks there. Never overwrite the local .env of a populated PostgreSQL volume.
+Use PowerShell 7, Python 3.12, Docker Desktop with Linux x86-64 containers and an available localhost port 55439. Tests used Docker with approximately 8 GB allocated. The combined image copies Java and PySpark from Apache Spark 3.5.5 into Airflow 2.10.5. No host Spark or Hadoop setup is required.
 
 ```powershell
-python -m venv .venv
-$env:Path="$PWD\.venv\Scripts;$env:Path"
-python -m pip install -r requirements.txt
-if (!(Test-Path .env)) { "WAREHOUSE_PASSWORD=$([guid]::NewGuid().ToString('N'))" | Set-Content -Encoding ascii .env }
-docker compose up -d --wait warehouse
-python -m unittest -v
-python benchmark.py 100000
-python benchmark.py 1000000
-python recon.py explain fixture100000 11
-python recon.py review fixture100000 1 demo-checker
-python recon.py approve fixture100000 1 demo-checker
-python recon.py export fixture100000 1
-python warehouse.py fixture100000 1
-python integration.py -v
-python simulate.py work/sim 100000
-python recon.py run simulation work/sim demo-maker
-python check_labels.py simulation work/sim
+# From the project root
+.\run_checks.ps1
 ```
 
-Benchmarks intentionally refuse to time an already-completed batch. For additional data use a fresh batch name and a folder with transactions, settlements and ledger, each ending in .csv or .parquet. Each requires id, account, day, category, currency and amount. Use ISO dates and positive decimal amounts. Ingestion is incremental by independent batch, with no cross-batch deduplication.
-
-## Explore the populated demo
+The script creates a virtual environment and a local .env if absent, downloads a Linux wheel into wheels/, builds the container, starts the dedicated PostgreSQL service, executes the Spark tests and corruption test, loads the deterministic sample and runs the same Airflow date twice. It then reviews and publishes the two generated test batches with disposable test identities. It checks exact currency totals, fact counts, lineage, report filters, approval history and export contents. Use a clean checkout with a fresh Compose volume for an independent reproduction. Preserve .env if keeping the existing PostgreSQL volume. A different local draft with the same batch and revision is deliberately rejected.
 
 ```powershell
-$env:Path="$PWD\.venv\Scripts;$env:Path"
-docker compose up -d --wait warehouse
-python recon.py status fixture100000
-python recon.py explain fixture100000 11
-python -m uvicorn api:app --host 127.0.0.1 --port 8000
+# Optional checks after installing Ollama and pulling the named local model
+$env:OLLAMA_MODEL='smollm2:135m'
+.\run_checks.ps1 -Benchmark -Oracle -Model
 ```
 
-Open http://127.0.0.1:8000/docs. Stop the server before writing to DuckDB. Stop PostgreSQL with docker compose stop warehouse when done.
+-Benchmark uses temporary container storage and copies JSON results to work/spark-demo/work. -Oracle runs test_oracle.ps1 in a disposable Oracle Free container using an isolated schema. -Model calls only local Ollama. The optional components were tested individually. The runner does not keep a scheduler running. For continuous local scheduling run docker compose --profile etl up -d pipeline after the build. Stop it before other writers with docker compose stop pipeline. Airflow uses SQLite for local orchestration metadata.
 
-- /reports/fixture100000/1?day=2026-01-14&currency=INR returns 3,571 CARD payments totaling INR 1,788,821.03. ID 13 contributes INR 1.13. Check /reports/fixture100000/1/lineage/13 for source hashes, v1 rules and all three amounts.
-- /assistant/fixture100000/11 returns recorded evidence. The ledger is INR 1.12 versus INR 1.11 on both other sources. No cause is inferred. ID 13 has no exception, so the assistant abstains.
-- /batches/simulation shows counts, rejections, duration and audit events. The batch status changes to FAILED on caught processing errors. The CLI exits with an error. No external notifications are configured.
+## Inspect the existing demo
 
-## Data contract and recovery
+```powershell
+$root=$PWD.Path
+$env:WAREHOUSE_PASSWORD=(Get-Content .env | Where-Object { $_.StartsWith('WAREHOUSE_PASSWORD=') }).Substring(19)
+docker compose up -d --wait warehouse
+Set-Location work\spark-demo
+& "$root\.venv\Scripts\python.exe" "$root\recon.py" status daily20250115
+& "$root\.venv\Scripts\python.exe" -m uvicorn api:app --app-dir $root --host 127.0.0.1 --port 8000
+```
 
-schema.sql defines batch state, file hashes, date and account dimensions, report revisions, totals and audit steps. pipeline.sql creates standardized, quarantine, facts and reconciliation. Each valid fact represents one source row. One reconciliation row represents a batch and ID. IDs should be nonempty and unique per source. The first validation failure wins. REQUIRED, DATE, FORMAT, CURRENCY, LIMIT, ACCOUNT and DUPLICATE are defined in recon.RULES. Only INR and USD and accounts A0 through A99 are accepted. Amounts use DECIMAL(18,2). Invalid groups take precedence over missing records, attribute differences and amount mismatches. Only OK contributes to the draft.
+Open http://127.0.0.1:8000/docs. Stop the API with Ctrl+C before writing to the local state. Return to the project root before Compose commands.
 
-The manifest commits before processing. An exception rolls back database writes, records failure and allows a retry with identical inputs. Raw files can survive rollback and are regenerated. A completed batch is skipped. Changed files require a new ID. test_retry simulates an exception after draft creation and verifies one report and 16 groups after recovery.
+| Endpoint | Verification |
+|---|---|
+| /batches/daily20250115 | Counts, duration, rejections, classifications and audit events |
+| /reports/daily20250115/1/aggregate?period=month&by_category=false | Currency-separated totals from approved snapshots |
+| /reports/daily20250115/1/exceptions | Payment classifications and rejected rows by source |
+| /reports/spark100000/1?day=2026-01-14&currency=INR | Daily totals filtered by date and currency |
+| /reports/spark100000/1/lineage/13 | ID 13 contributes INR 1.13, with v1 rules and all source checksums |
+| /assistant/spark100000/11 | INR 1.12 ledger against INR 1.11 in each other source. Investigation only |
+| /assistant/spark100000/13 | No exception evidence, so the assistant abstains |
 
-Use python recon.py revise BATCH MAKER to create a new draft from the same reconciled facts. A checker distinct from the maker performs review and approval in order. The CLI enforces workflow, without authentication. Each CSV contains the revision and rules version. warehouse.py copies approved revisions and evidence in a transaction and compares every grouped balance and count before committing. PostgreSQL triggers block ordinary update, delete and truncate operations on snapshot tables.
+## Run a separate interactive batch
 
-## Optional components and verification limits
+The service maker can draft only through scheduled.py. For manual use, run the following in the root after building. Choose distinct identities named maker and checker and unique passwords of at least 12 characters. Run identity.py once per workspace. Passwords are prompted and stored as salted scrypt digests. Review and approval remain outside the DAG.
 
-- verify_spark.py is an independent local Spark SQL parity check on raw Parquet. Install pyspark==3.5.5 with JDK 17 and run python verify_spark.py fixture100000. This path is unverified and excluded from benchmarks.
-- Dockerfile.airflow packages a daily Airflow DAG. Build with docker build -f Dockerfile.airflow -t reconiq-airflow . then run docker run --rm -v reconiq_airflow_work:/opt/reconiq/work reconiq-airflow bash -c "airflow db migrate && airflow dags test reconiq 2025-01-01". The DAG generates a dated fixture, runs the batch and checks labels. No automatic approvals. The image and DAG runtime remain unverified.
-- Oracle Free users can run @oracle.sql in an empty practice schema for an isolated procedure and six assertions. Oracle was unavailable locally. The PostgreSQL protection function uses PL/pgSQL, a different language.
-- Optional OLLAMA_MODEL enables localhost-only prioritization among retrieved rule messages. The API only accepts an index into supplied evidence. The default is deterministic. Live model integration is unverified.
+```powershell
+docker compose run --rm pipeline 'python identity.py'
+docker compose run --rm pipeline 'python generate.py work/input/manual 1000 && python recon.py run manual work/input/manual maker'
+docker compose run --rm pipeline 'python recon.py explain manual 11'
+docker compose run --rm pipeline 'python recon.py review manual 1 checker'
+docker compose run --rm pipeline 'python recon.py approve manual 1 checker'
+docker compose run --rm pipeline 'python recon.py export manual 1'
+```
 
-See BUGS.md for limitations and RESUME.md for supported claims.
+Publish with the host virtual environment from work/spark-demo using the root and WAREHOUSE_PASSWORD settings above. Run & "$root\.venv\Scripts\python.exe" "$root\warehouse.py" manual 1. Use python recon.py revise manual maker inside the pipeline container to draft a separate revision. Changes to source bytes require a new batch ID.
+
+## Design and rule catalogue
+
+- Inputs are transactions, settlements and ledger. Supply one .csv or .parquet file per source with id, account, day, category, currency and amount. Use ISO business dates. generate.py produces a deterministic error fixture. simulate.py produces labeled, seeded payments from synthetic distributions. Airflow uses its logical date for both sampling and the business date.
+- schema.sql tracks batches, engines, SHA-256 manifests, arrival times, accounts, dates, reports and transitions. Spark reads the inputs and writes raw, standardized and curated Parquet under work/layers/BATCH within the mounted workspace. spark.sql standardizes amounts as DECIMAL(18,2) and counts duplicate keys with a window function.
+- Rules apply in order. REQUIRED checks blank fields. DATE checks conversion. FORMAT checks numeric syntax and at most two decimal places. CURRENCY permits INR or USD. LIMIT accepts positive values up to 10,000,000. ACCOUNT accepts A0 through A99. DUPLICATE rejects repeated source IDs. Only valid rows become source facts.
+- Reconciliation groups by batch and ID. A validation failure takes priority over missing sources, differences in date, account, currency or category, and amount mismatches. Only OK groups contribute to totals. Raw records, rules and results remain available for investigation. No matching across currencies.
+- The manifest commits before transformation. Failed database writes roll back. A retry with unchanged files replaces incomplete Parquet and regenerates local state. Replaying completed input skips processing. Local alerts go to work/alerts.jsonl. Airflow retries twice with a 30-second interval.
+- Approval order is draft, reviewed, approved. The checker must differ from the maker. warehouse.sql defines account and date dimensions, source-specific views over fact_payment, items, rejects, summary, events and source lineage. warehouse.py verifies snapshots against both the curated rows and a separate three-way join before committing. PostgreSQL triggers reject ordinary updates and deletions.
+- api.py retrieves recorded rules, batch metadata and rows. Optional local Ollama selects an index from recorded explanations. No generated text can alter amounts, infer a cause or authorize publication. Without a model, the API still provides deterministic guidance.
+- pipeline.sql remains an explicit reference implementation for comparison. Historical fixture*.json files and integration.py belong to the earlier DuckDB demo. Use run_checks.ps1 for the current Spark system.
+
+## Measured results
+
+| Synthetic source rows | Matched IDs | Spark path elapsed | Rows/s | Recompute report | Read draft snapshot |
+|---:|---:|---:|---:|---:|---:|
+|300,000|99,988|20.90 s|14,354|7.39 ms|1.71 ms|
+|3,000,000|999,988|43.18 s|69,482|13.87 ms|1.75 ms|
+
+See spark100000.json and spark1000000.json. Each wall-clock measurement covers one local[2] run on Linux under Docker Desktop with Python 3.12.9, PySpark 3.5.5 and DuckDB 1.4.3. The interval includes input hashing, Spark startup, Parquet writes, validation, reconciliation, local loading, commit and draft reporting. It excludes fixture generation, container startup, approval and PostgreSQL. Report reads compare equivalent DuckDB queries over seven warm runs after one warm-up. Snapshots trade storage and creation time for faster reads.
+
+The separate Airflow integration dataset contained 299,024 source rows and 100,000 payment IDs. Every label matched. The 97,022 accepted payments comprised 95,013 INR payments totaling 151,249,488.65 and 2,009 USD payments totaling 3,356,173.45. Exceptions comprised 990 invalid IDs, 1,012 amount differences and 976 missing ledger entries. Both this dataset and the deterministic 100,000-ID fixture passed end-to-end publication. The million-ID benchmark stopped at the draft.
+
+See BUGS.md, EVIDENCE.md and RESUME.md for investigation notes and supported claims.

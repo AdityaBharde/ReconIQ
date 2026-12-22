@@ -1,8 +1,17 @@
-FROM apache/airflow:2.10.5-python3.12
-RUN pip install --no-cache-dir duckdb==1.4.3
-COPY reconiq_dag.py /opt/airflow/dags/reconiq_dag.py
-WORKDIR /opt/reconiq
-COPY recon.py simulate.py check_labels.py schema.sql pipeline.sql /opt/reconiq/
+FROM apache/spark:3.5.5-python3 AS spark
 USER root
-RUN mkdir -p /opt/reconiq/work && chown airflow:root /opt/reconiq/work
+RUN cp -aL "$JAVA_HOME" /runtime-java
+FROM apache/airflow:2.10.5-python3.12
+COPY --from=spark /runtime-java /opt/java
+COPY --from=spark /opt/spark /opt/spark
+ENV JAVA_HOME=/opt/java SPARK_HOME=/opt/spark SPARK_LOCAL_IP=127.0.0.1 \
+    PYTHONPATH=/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip \
+    AIRFLOW__CORE__LOAD_EXAMPLES=False AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False
+COPY wheels/ /tmp/wheels/
+RUN pip install --no-index --no-deps --find-links=/tmp/wheels duckdb==1.4.3 && python -c "import duckdb,pyspark,py4j"
+WORKDIR /opt/reconiq
+USER root
+RUN mkdir -p work /opt/airflow/state && chown airflow:root /opt/airflow/state /opt/reconiq work
 USER airflow
+COPY reconiq_dag.py /opt/airflow/dags/
+COPY *.py *.sql /opt/reconiq/

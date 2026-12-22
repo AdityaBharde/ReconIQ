@@ -3,3 +3,7 @@
 __pycache__/
 work/
 .env
+
+wheels/
+spark-warehouse/
+artifacts/

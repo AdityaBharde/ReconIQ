@@ -15,5 +15,19 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+  pipeline:
+    profiles: [etl]
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    image: reconiq-etl:local
+    volumes:
+      - ./work/spark-demo/work:/opt/reconiq/work
+      - airflow:/opt/airflow/state
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
+    entrypoint: [/bin/bash, -ec]
+    command: ["airflow db migrate && exec airflow scheduler"]
 volumes:
   warehouse:
+  airflow:

@@ -1,0 +1,45 @@
+{
+  "engine": "spark",
+  "seconds": 20.645246011999916,
+  "rows_per_second": 14531,
+  "source_total_rejected": [
+    [
+      "ledger",
+      99999,
+      0
+    ],
+    [
+      "settlements",
+      100000,
+      2
+    ],
+    [
+      "transactions",
+      100001,
+      9
+    ]
+  ],
+  "results": {
+    "INVALID": 9,
+    "MISSING_LEDGER": 1,
+    "OK": 99988,
+    "MISSING_SETTLEMENT": 1,
+    "MISMATCH": 1
+  },
+  "history": [
+    [
+      1,
+      0,
+      "demo-maker"
+    ]
+  ],
+  "spark": "3.5.5",
+  "wall_seconds": 20.899196764999942,
+  "wall_rows_per_second": 14354,
+  "environment": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+  "python": "3.12.9",
+  "duckdb": "1.4.3",
+  "aggregate_ms": 7.38502400008656,
+  "snapshot_ms": 1.712941999812756,
+  "balance": "50099487.22"
+}

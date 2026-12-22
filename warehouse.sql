@@ -16,3 +16,22 @@ begin
  execute format('create or replace trigger protect before update or delete or truncate on %I for each statement execute function block_changes()',t);
  end loop;
 end $$;
+create table if not exists dim_account(account text primary key, account_no int unique not null);
+insert into dim_account select 'A'||n,n from generate_series(0,99) n on conflict do nothing;
+create table if not exists dim_day(day date primary key, month_start date not null, year_no int not null, weekday_no smallint not null);
+create table if not exists fact_payment(
+  batch text,rev int,src text check(src in ('transactions','settlements','ledger')),
+  id text,day date not null references dim_day,account text not null references dim_account,
+  category text not null,currency text not null,amount numeric(18,2) not null check(amount>0),
+  primary key(batch,rev,src,id),foreign key(batch,rev,src) references sources
+);
+create or replace view fact_transactions as select * from fact_payment where src='transactions';
+create or replace view fact_settlements as select * from fact_payment where src='settlements';
+create or replace view fact_ledger as select * from fact_payment where src='ledger';
+create or replace view exception_summary as
+ select batch,rev,'payments'::text as scope,result as classification,count(*) as records
+ from items group by batch,rev,result
+ union all
+ select batch,rev,src,rule,count(*) from rejects group by batch,rev,src,rule;
+create or replace trigger protect before update or delete or truncate on fact_payment
+  for each statement execute function block_changes();

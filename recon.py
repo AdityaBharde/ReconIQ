@@ -1,4 +1,6 @@
 import csv
+import json
+from datetime import datetime,timezone
 import hashlib
 import re
 import sys
@@ -46,7 +48,38 @@ def draft(db, batch, actor):
     return rev
 
 
-def run(db, batch, folder, actor, interrupt=False):
+def reference(db,batch,manifest,raw):
+    db.execute('drop table if exists incoming')
+    db.execute("""create temp table incoming(batch varchar,src varchar,id varchar,account varchar,
+                day varchar,category varchar,currency varchar,amount varchar)""")
+    for src,path,digest in manifest:
+        reader = 'read_parquet($1)' if path.suffix=='.parquet' else 'read_csv($1,header=true,all_varchar=true)'
+        db.execute(f'copy (select * from {reader}) to $2 (format parquet)',[str(path),str(raw/(src+'.parquet'))])
+        if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+            raise ValueError('Source changed during processing')
+        fields = ','.join(f'trim(cast({c} as varchar))' for c in 'id account day category currency amount'.split())
+        db.execute(f'insert into incoming select ?,?,{fields} from read_parquet(?)',
+                   [batch,src,str(raw/(src+'.parquet'))])
+    db.execute((ROOT/'pipeline.sql').read_text())
+
+
+def alert(batch,exc):
+    path=Path('work/alerts.jsonl')
+    path.parent.mkdir(exist_ok=True)
+    with path.open('a',encoding='utf8') as out:
+        out.write(json.dumps(dict(batch=batch,time=datetime.now(timezone.utc).isoformat(),
+                                  severity='ERROR',error=type(exc).__name__,detail=str(exc)[:500]))+'\n')
+
+
+def run(db,batch,folder,actor,interrupt=False,engine='spark'):
+    try:
+        return process(db,batch,folder,actor,interrupt,engine)
+    except Exception as exc:
+        alert(batch,exc)
+        raise
+
+
+def process(db,batch,folder,actor,interrupt,engine):
     if not re.fullmatch('[a-zA-Z0-9_-]+',batch):
         raise ValueError('Invalid batch')
     start = time.perf_counter()
@@ -64,6 +97,9 @@ def run(db, batch, folder, actor, interrupt=False):
         if saved != {s:h for s,p,h in manifest}:
             raise ValueError('Changed input requires a new batch ID')
         if old[0]=='DONE':
+            stored=db.execute('select engine from engines where batch=?',[batch]).fetchone()
+            if (stored or ('reference',))[0]!=engine:
+                raise ValueError('Engine differs. Supply a new batch ID.')
             return 'Already processed'
         db.execute("update batches set status='RUNNING',started=now(),error=null where batch=?",[batch])
     else:
@@ -74,20 +110,16 @@ def run(db, batch, folder, actor, interrupt=False):
         db.commit()
     db.begin()
     try:
-        raw = Path('work/raw')/batch
-        raw.mkdir(parents=True,exist_ok=True)
-        db.execute('drop table if exists incoming')
-        db.execute("""create temp table incoming(batch varchar,src varchar,id varchar,account varchar,
-                    day varchar,category varchar,currency varchar,amount varchar)""")
-        for src,path,digest in manifest:
-            reader = 'read_parquet($1)' if path.suffix=='.parquet' else 'read_csv($1,header=true,all_varchar=true)'
-            db.execute(f'copy (select * from {reader}) to $2 (format parquet)',[str(path),str(raw/(src+'.parquet'))])
-            if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
-                raise ValueError('Source changed during processing')
-            fields = ','.join(f'trim(cast({c} as varchar))' for c in 'id account day category currency amount'.split())
-            db.execute(f'insert into incoming select ?,?,{fields} from read_parquet(?)',
-                       [batch,src,str(raw/(src+'.parquet'))])
-        db.execute((ROOT/'pipeline.sql').read_text())
+        if engine == "spark":
+            from etl import transform
+            transform(db,batch,manifest)
+        elif engine == "reference":
+            raw = Path('work/raw')/batch
+            raw.mkdir(parents=True,exist_ok=True)
+            reference(db,batch,manifest,raw)
+        else:
+            raise ValueError("Unknown engine")
+        db.execute("insert into engines values (?,?)",[batch,engine])
         draft(db,batch,actor)
         if interrupt:
             raise RuntimeError('Simulated interruption')
@@ -95,7 +127,7 @@ def run(db, batch, folder, actor, interrupt=False):
         db.commit()
     except Exception as exc:
         db.rollback()
-        db.execute("update batches set status='FAILED',error=? where batch=?",[str(exc),batch])
+        db.execute("update batches set status='FAILED',error=?,seconds=? where batch=?",[str(exc),time.perf_counter()-start,batch])
         raise
     return status(db,batch)
 
@@ -106,7 +138,8 @@ def status(db,batch):
         return info
     rows = db.execute('select src,count(*),count(rule) from standardized where batch=? group by src order by src',[batch]).fetchall()
     issues = db.execute('select result,count(*) from reconciliation where batch=? group by result',[batch]).fetchall()
-    return dict(seconds=info[1],rows_per_second=int(sum(r[1] for r in rows)/info[1]),
+    engine=db.execute('select engine from engines where batch=?',[batch]).fetchone()
+    return dict(engine=(engine or ('reference',))[0],seconds=info[1],rows_per_second=int(sum(r[1] for r in rows)/info[1]),
                 source_total_rejected=rows,results=dict(issues),
                 history=db.execute('select rev,step,actor from audit where batch=? order by rev,step',[batch]).fetchall())
 
@@ -134,6 +167,13 @@ def export(db,batch,rev):
         out = csv.writer(f)
         out.writerow([c[0] for c in result.description])
         out.writerows(result.fetchall())
+    with path.with_name(path.stem+'-exceptions.csv').open('w',newline='') as f:
+        out=csv.writer(f)
+        out.writerow(['batch','revision','scope','classification','count'])
+        out.writerows(db.execute('''select batch,?,'payments',result,count(*) from reconciliation
+            where batch=? group by batch,result union all
+            select batch,?,src,coalesce(rule,'VALID'),count(*) from standardized
+            where batch=? group by batch,src,rule order by 3,4''',[rev,batch,rev,batch]).fetchall())
     return path
 
 
@@ -163,6 +203,7 @@ def revise(db,batch,actor):
 if __name__=='__main__':
     commands = dict(run=run,status=status,explain=explain,revise=revise,export=export,
                     review=lambda *args: transition(*args,1),approve=lambda *args: transition(*args,2))
+    from identity import check_cli
+    check_cli(sys.argv[1:])
     with connect() as db:
         print(commands[sys.argv[1]](db,*sys.argv[2:]))
-
