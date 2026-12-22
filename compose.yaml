@@ -1,0 +1,19 @@
+name: reconiq
+services:
+  warehouse:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: recon
+      POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD:?Set WAREHOUSE_PASSWORD in .env}
+      POSTGRES_DB: recon
+    ports:
+      - "127.0.0.1:55439:5432"
+    volumes:
+      - warehouse:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "recon"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  warehouse:
