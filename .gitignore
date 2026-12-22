@@ -7,3 +7,6 @@ work/
 wheels/
 spark-warehouse/
 artifacts/
+
+.streamlit/secrets.toml
+RESUME.md

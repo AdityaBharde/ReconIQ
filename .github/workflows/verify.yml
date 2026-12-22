@@ -1,0 +1,50 @@
+name: ReconIQ verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      WAREHOUSE_PASSWORD: ci-only-ephemeral
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare isolated dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python -m pip download --only-binary=:all: --no-deps --platform manylinux_2_26_x86_64 --python-version 312 -d wheels duckdb==1.4.3
+          mkdir -p work/spark-demo/work
+          sudo chown 50000:0 work/spark-demo/work
+          docker compose up -d --wait warehouse
+          docker compose build pipeline
+      - name: Verify Spark, retries and publication
+        run: |
+          docker compose run --rm --no-deps pipeline 'TEST_ENGINE=spark python -m unittest -v'
+          python -m tests.verify_rollback
+          docker compose run --rm --no-deps pipeline 'python -m reconiq.data.demo_fixture'
+          for replay in 1 2; do
+            docker compose run --rm --no-deps pipeline 'airflow db migrate && airflow dags test reconiq 2025-01-15'
+          done
+          sudo chown -R "$(id -u):$(id -g)" work/spark-demo/work
+          (cd work/spark-demo && export PYTHONPATH="$GITHUB_WORKSPACE" && python -m tests.end_to_end spark100000 && python -m tests.end_to_end daily20250115)
+          python -m unittest tests.web_checks -v
+      - name: Package verified source
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: git archive --format=zip -o reconiq.zip HEAD
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: reconiq-${{ github.sha }}
+          path: reconiq.zip
+      - if: always()
+        run: docker compose --profile etl down

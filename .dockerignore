@@ -4,3 +4,6 @@
 work
 __pycache__
 *.json
+
+.streamlit
+**/RESUME.md

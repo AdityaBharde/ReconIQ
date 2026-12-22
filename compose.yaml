@@ -19,13 +19,21 @@ services:
     profiles: [etl]
     build:
       context: .
-      dockerfile: Dockerfile.airflow
+      dockerfile: docker/Dockerfile.airflow
     image: reconiq-etl:local
     volumes:
       - ./work/spark-demo/work:/opt/reconiq/work
       - airflow:/opt/airflow/state
     environment:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
+      RECON_FAILURE_WEBHOOK: ${RECON_FAILURE_WEBHOOK:-}
+      PYTHONPATH: /opt/reconiq:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.7-src.zip
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--local"]
+      interval: 60s
+      timeout: 25s
+      retries: 3
+      start_period: 90s
     entrypoint: [/bin/bash, -ec]
     command: ["airflow db migrate && exec airflow scheduler"]
 volumes:
