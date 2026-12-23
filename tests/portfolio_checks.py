@@ -35,3 +35,20 @@ class PortfolioTests(unittest.TestCase):
             reconcile([self.payment], [2, 0, 0])
         with self.assertRaises(ValueError):
             reconcile([event("payments", status="FAILED"), self.bank], [1, 1, 0])
+
+    def test_trace_replay_and_amounts(self):
+        first = (*self.payment, 1, 70, 1000, 1050)
+        second = (*self.payment, 1, 73, 1100, 1150)
+        report = reconcile([second, first, self.bank, self.ledger], [1, 1, 1])
+        payment = report["rows"][0]["payment"]
+        self.assertEqual(payment["amount"], 1210)
+        self.assertEqual([d["offset"] for d in payment["deliveries"]], [70, 73])
+        self.assertEqual(report["replays"], 1)
+        self.assertNotIn("merchant_name", payment)
+
+    def test_failed_excluded_and_inconsistent_replay_blocked(self):
+        failed = event("payments", transaction_id="TXN02", status="FAILED")
+        report = reconcile([self.payment, self.ledger, self.bank, failed], [2, 1, 1])
+        self.assertEqual(report["issues"], {"Matched": 1, "Failed": 1})
+        with self.assertRaises(ValueError):
+            reconcile([self.payment, event("payments", amount="2.00")], [1, 0, 0])

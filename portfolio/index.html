@@ -1,56 +1,60 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ReconIQ · Payment reconciliation</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f6;color:#122d36;font:15px/1.55 system-ui,sans-serif}
-main,header{width:min(1100px,92%);margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-header{padding:22px 0;border-bottom:1px solid #ccdada}b.brand{font-size:23px;letter-spacing:-1px}i{font-style:normal;color:#00876e}
-small,.sub{color:#526773}small{font-size:13px}h1{font-size:clamp(29px,4vw,43px);line-height:1.1;letter-spacing:-1.5px;margin:32px 0 9px}h2{font-size:19px;margin:0 0 15px}
-.hero,.grid{display:grid;gap:16px;margin:23px 0}.hero{grid-template-columns:repeat(4,1fr);color:white;background:#10313d;padding:25px;border-radius:14px}
-.hero strong{display:block;font-size:32px;letter-spacing:-1px}.hero div:first-child strong{color:#70e5c1}.hero span{color:#c7d9dc;font-size:13px}
-.grid{grid-template-columns:1fr 1fr}article,details{background:white;border:1px solid #dbe3e3;border-radius:14px;padding:22px;min-width:0}
-button,input,select{font:inherit;border:1px solid #c7d4d4;background:white;color:inherit;border-radius:7px;padding:7px 11px;max-width:100%}
-button{cursor:pointer}button:disabled{opacity:.4;cursor:auto}button:hover:not(:disabled){background:#e1f6ee}
-.bar{padding:6px 0;display:grid;grid-template-columns:155px 1fr 35px;align-items:center;font-size:14px;gap:10px}
-.bar b{text-align:right}.bar div{background:#eef2f2;border-radius:5px}.bar em{display:block;height:9px;background:#db8050;border-radius:5px}
-.line{display:flex;justify-content:space-between;border-top:1px solid #e6ecec;padding:8px 0;gap:8px}
-.scroll{overflow:auto;margin:15px 0}table{font-size:14px;width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:11px;border-bottom:1px solid #e3eaea}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}th{background:#f4f7f7;color:#506872;font-weight:600}td:first-child{font-family:monospace}td:last-child{color:#a04718}td.ok:last-child{color:#007763}summary{cursor:pointer;font-weight:650}details{margin:16px 0}footer{padding:16px 0 35px;color:#526773}
-@media(max-width:760px){.grid{grid-template-columns:1fr}.hero{grid-template-columns:1fr 1fr;padding:17px}.hero strong{font-size:26px}article{padding:15px}.bar{grid-template-columns:140px 1fr 25px}}
-</style></head><body>
-<header><b class="brand">Recon<i>IQ</i></b><small>Data engineering portfolio &nbsp; / &nbsp; Synthetic INR payments</small></header>
-<main><h1>Payment reconciliation</h1><div id="fresh" class="sub"></div>
-<div class="hero" id="metrics"></div>
-<div class="grid"><article><h2>Why payments need review</h2><div id="bars"></div></article>
-<article><h2>Pipeline verification</h2><div id="pipeline"></div></article></div>
-<article><div class="row"><h2>Transaction explorer</h2><nav><input type="search" id="search" placeholder="Search transaction ID" aria-label="Transaction ID"><select id="filter" aria-label="Outcome"></select></nav></div>
-<div class="scroll"><table><thead><tr><th>Transaction</th><th>Payment</th><th>Bank entries</th><th>Ledger entries</th><th>Outcome</th></tr></thead><tbody id="items"></tbody></table></div>
-<div class="row"><small id="range" aria-live="polite"></small><nav><button id="prev">Previous</button><button id="next">Next</button></nav></div></article>
-<details open><summary>How the data moves</summary><p>Three Python simulators write to separate PostgreSQL databases. Debezium reads the write-ahead logs and streams changes to three Kafka topics. Spark Structured Streaming writes the original bytes and offsets to a Delta Lake table partitioned by UTC ingestion date.</p>
-<p>After delayed postings finish, the job compares every retained Kafka record with Delta in both directions. It checks source counts and collapses repeated CDC events by source row ID. Two bank records with different settlement IDs still count as a duplicate settlement.</p>
-<p>Only successful payments enter the three-way match. A payment needs one bank entry and one ledger entry for the same amount and a valid payment method. Failed payments stay outside the match rate. Each run uses a fresh synthetic dataset.</p></details>
-<details open><summary>Recent verified batches</summary><div id="history"></div></details>
-<footer>ReconIQ · Read-only demonstration · All times UTC</footer></main>
-<script>
-const data=__REPORT__, get=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-IN');
-const money=n=>Number(n).toLocaleString('en-IN',{style:'currency',currency:'INR'});
-const date=s=>new Date(s).toISOString().slice(0,16).replace('T',' ')+' UTC';
-const n=data.rows.length, good=data.issues.Matched||0, issues=Object.entries(data.issues).filter(([k])=>k!=='Matched').sort((a,b)=>b[1]-a[1]);
-get('fresh').textContent='Last verified '+date(data.at)+(Date.now()-Date.parse(data.at)>36*3600000?' · Refresh overdue':'')+' · '+fmt(data.counts[0])+' payments, including '+fmt(data.counts[0]-n)+' failed';
-function add(parent,tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el}
-for(const [key,val] of [['Match rate',(100*good/n).toFixed(1)+'%'],['Successful',fmt(n)],['Matched',fmt(good)],['Needs review',fmt(n-good)]]){
- const el=add(get('metrics'),'div','');add(el,'span',key);add(el,'strong',val)}
-for(const [k,v] of issues){const el=add(get('bars'),'div','','bar');add(el,'span',k);add(add(el,'div',''),'em','').style.width=(100*v/issues[0][1])+'%';add(el,'b',fmt(v))}
-if(!issues.length)get('bars').textContent='All successful payments matched.';
-function line(id,key,val){const el=add(get(id),'div','','line');add(el,'span',key);add(el,'b',val)}
-line('pipeline','Kafka → Delta',fmt(data.events)+' / '+fmt(data.events));
-line('pipeline','Missing / extra records','0 / 0');line('pipeline','CDC replays',fmt(data.replays));
-line('pipeline','P95 ingestion delay',(data.p95/1000).toFixed(1)+' s');line('pipeline','Batch duration',data.duration+' s');
-for(const h of data.history)line('history',date(h.at),fmt(h.events)+' events · '+h.duration+' s');
-const filter=get('filter'),search=get('search');for(const label of ['Needs review','All successful',...issues.map(x=>x[0]),'Matched'])filter.add(new Option(label,label));
-let page=0;function draw(){const rows=data.rows.filter(r=>r[0].toLowerCase().includes(search.value.toLowerCase())&&(filter.selectedIndex===1||(filter.selectedIndex===0?r[4]!=='Matched':r[4]===filter.value)));
- const start=page*10;get('items').replaceChildren();for(const [id,p,b,l,status] of rows.slice(start,start+10)){
- const tr=add(get('items'),'tr','');for(const val of [id,money(p),b.map(money).join(' + ')||'—',l.map(money).join(' + ')||'—',status])add(tr,'td',val,status==='Matched'?'ok':'')}
- get('range').textContent=rows.length?(start+1)+'–'+Math.min(start+10,rows.length)+' of '+fmt(rows.length):'No matching transactions';
- get('prev').disabled=!page;get('next').disabled=start+10>=rows.length}
-filter.onchange=search.oninput=()=>{page=0;draw()};get('next').onclick=()=>{page++;draw()};get('prev').onclick=()=>{page--;draw()};draw();
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ReconIQ · Payment intelligence</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<header><div class="wrap row">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#62e2c4"/><path d="M9 25V11h10a6 6 0 0 1 0 12h-2l8 6M10 18h8" fill="none" stroke="#0c2333" stroke-width="3.5"/></svg>Recon<span>IQ</span></div>
+  <nav aria-label="Workspace"><a href="#overview">Overview</a><a href="#transactions">Transactions</a><a href="#pipeline">Pipeline</a><a href="#lab">Failure lab</a></nav>
+  <div class="demo">Synthetic data · INR</div>
+</div></header>
+<main class="wrap">
+  <div class="row heading"><div><div class="eyebrow" id="kicker"></div><h1 id="title"></h1></div>
+    <div class="stamp"><b id="fresh"></b><div id="time"></div></div></div>
+  <section id="overview">
+    <div class="metrics" id="metrics"></div>
+    <div class="pair">
+      <article><div class="row"><h2>Payment volume</h2><small id="period"></small></div>
+        <p>Gateway attempts during this batch</p>
+        <div class="legend"><i></i> Matched <i></i> Review <i></i> Failed</div>
+        <div id="chart"></div><div class="row axis" id="axis"></div><div id="point" aria-live="polite"></div>
+      </article>
+      <article><h2>Exception breakdown</h2><p>Select a category to investigate payments.</p><div id="bars"></div></article>
+    </div>
+    <div class="banner row"><div><h2>Follow a payment through the pipeline</h2><div id="example"></div></div><button id="trace">Trace payment →</button></div>
+    <article><div class="row"><h2>Pipeline health</h2><a href="#pipeline">View run details →</a></div><div id="health" class="stats"></div></article>
+  </section>
+  <section id="transactions" hidden>
+    <article><div class="row"><h2>Three-way reconciliation</h2><div class="tools">
+      <input id="search" type="search" placeholder="Find transaction ID" aria-label="Search transaction ID">
+      <select id="filter" aria-label="Reconciliation outcome"></select></div></div>
+      <p>Select an ID for its source records, delivery times and reconciliation rule.</p>
+      <div class="scroll"><table><thead><tr><th>Transaction</th><th>Method</th><th>Gateway</th><th>Bank</th><th>Ledger</th><th>Outcome</th></tr></thead><tbody id="items"></tbody></table></div>
+      <div class="row"><small id="range" aria-live="polite"></small><div class="tools"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+    </article>
+  </section>
+  <section id="pipeline" hidden>
+    <article><h2>Source to report</h2><p>Explore each stage of the last verified run. The pipeline runs on a schedule.</p>
+      <div id="stages"></div><div id="stage" aria-live="polite"></div></article>
+    <article><h2>Data quality checks</h2><div id="quality"></div></article>
+    <article><h2>Recent verified batches</h2><p>Independent simulations. History shows up to seven cached runs.</p>
+      <div class="scroll"><table><thead><tr><th>Verified · UTC</th><th>Events</th><th>Duration</th><th>Events / sec¹</th><th>P95 delay</th><th>Match rate</th></tr></thead><tbody id="history"></tbody></table></div>
+      <small>¹ End-to-end average includes startup, scheduled delays and validation. P95 measures Kafka timestamp to Spark batch start.</small></article>
+  </section>
+  <section id="lab" hidden>
+    <div class="banner"><h2>Browser simulation</h2>Start from a matched payment and change one condition. The verified report and cloud data stay unchanged.</div>
+    <div class="pair lab"><article><h2>Choose a scenario</h2><div id="scenarios"></div><button id="reset">Reset to matched</button></article>
+      <article><div class="row"><h2 id="labid"></h2><small>SIMULATION</small></div>
+        <div id="controls"></div><div id="labresult" aria-live="polite"></div>
+      </article></div>
+  </section>
+  <footer class="row"><span>ReconIQ · Synthetic payments · All times UTC</span><span>PostgreSQL / Debezium / Kafka / Spark / Delta Lake</span></footer>
+</main>
+<dialog id="detail" aria-labelledby="traceTitle"><div class="row"><div class="eyebrow">Transaction trace</div><button id="close">Close ×</button></div><div id="journey"></div></dialog>
+<script>const data=__REPORT__;</script>
+<script>__SCRIPT__</script>
+</body></html>

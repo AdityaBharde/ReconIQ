@@ -2,15 +2,18 @@
 import json
 import sys
 sys.path[:0] = ["/report", "/opt/bronze"]
-from main import TABLE, audit, session
+from main import BUCKET, TABLE, audit, session
 
 spark = session()
 try:
     audit(spark, None)
     rows = spark.read.format("delta").load(TABLE).selectExpr(
         "topic", "CAST(value AS STRING) AS payload",
-        "unix_millis(ingested_at) - unix_millis(timestamp) AS latency")
+        "unix_millis(ingested_at) - unix_millis(timestamp) AS latency",
+        "partition", "offset", "unix_millis(timestamp)", "unix_millis(ingested_at)")
     from reconcile import reconcile
-    print("REPORT " + json.dumps(reconcile(rows.toLocalIterator(), list(map(int, sys.argv[1:])))))
+    report = reconcile(rows.toLocalIterator(), list(map(int, sys.argv[1:])))
+    report["storage"] = "Amazon S3" if BUCKET else "Local volume"
+    print("REPORT " + json.dumps(report))
 finally:
     spark.stop()
