@@ -76,6 +76,11 @@ def audit(spark, expected):
     bounds = source.groupBy("topic", "partition").agg(F.min("offset").alias("lo"),
                                                        F.max("offset").alias("hi"))
     deadline = time.monotonic() + int(os.getenv("AUDIT_TIMEOUT", "240"))
+    delta = spark._jvm.io.delta.tables.DeltaTable
+    while not delta.isDeltaTable(spark._jsparkSession, TABLE):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Delta table did not appear")
+        time.sleep(5)
     while True:
         target = (spark.read.format("delta").load(TABLE)
                   .join(F.broadcast(bounds), ["topic", "partition"])

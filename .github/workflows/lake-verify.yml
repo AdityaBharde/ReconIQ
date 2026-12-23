@@ -1,0 +1,33 @@
+name: Verify S3 recovery
+on:
+  workflow_run:
+    workflows: ['Seed S3 recovery test']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+jobs:
+  test:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.BRONZE_ROLE_ARN }}
+          aws-region: ap-south-1
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-broker
+          path: work/recovery/
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - run: python -m tests.lake_recovery recover
+        env:
+          PORTFOLIO_ROLE: ${{ vars.BRONZE_ROLE_ARN }}

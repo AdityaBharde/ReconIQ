@@ -10,3 +10,9 @@ artifacts/
 
 .streamlit/secrets.toml
 RESUME.md
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log

@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
+import re
 import time
 import uuid
 
@@ -12,9 +12,30 @@ OUT = ROOT / "work" / "portfolio"
 PROJECT = "reconiq-demo-" + uuid.uuid4().hex[:10]
 
 
+def settings(source):
+    config = dict(BRONZE_TOPICS="reconiq.payments,reconiq.settlements,reconiq.ledger",
+                  BRONZE_BUCKET="", BRONZE_DATASET="events", BRONZE_TRIGGER="10 seconds",
+                  BRONZE_ACCESS_KEY_ID="", BRONZE_SECRET_ACCESS_KEY="", BRONZE_SESSION_TOKEN="")
+    role = source.get("PORTFOLIO_ROLE", "")
+    if role:
+        match = re.fullmatch(r"arn:aws:iam::(\d{12}):role/reconiq-bronze-([a-z]+-[a-z]+-\d+)", role)
+        if not match:
+            raise ValueError("Use Terraform's writer_role output")
+        account, region = match.groups()
+        run, attempt = source["GITHUB_RUN_ID"], source["GITHUB_RUN_ATTEMPT"]
+        if not (run.isdecimal() and attempt.isdecimal()):
+            raise ValueError("Invalid Actions run")
+        config.update(BRONZE_BUCKET=f"reconiq-{account}-{region}", BRONZE_REGION=region,
+                      BRONZE_DATASET=f"portfolio-{run}-{attempt}", BRONZE_TRIGGER="30 seconds")
+        for field in ("ACCESS_KEY_ID", "SECRET_ACCESS_KEY", "SESSION_TOKEN"):
+            if not source.get("AWS_" + field):
+                raise ValueError("Missing temporary OIDC credentials")
+            config["BRONZE_" + field] = source["AWS_" + field]
+    return config
+
+
 def compose(*args, capture=False):
-    env = dict(os.environ, BRONZE_BUCKET="", BRONZE_TRIGGER="10 seconds",
-               BRONZE_ACCESS_KEY_ID="", BRONZE_SECRET_ACCESS_KEY="", BRONZE_SESSION_TOKEN="")
+    env = dict(os.environ, **settings(os.environ))
     result = subprocess.run(["docker", "compose", "-p", PROJECT, *args], cwd=ROOT, env=env,
                             check=True, text=True, stdout=subprocess.PIPE if capture else None)
     return result.stdout.strip() if capture else None
@@ -48,10 +69,16 @@ def run():
     counts = [scalar(db, "select count(*) from " + table) for db, table in
               [("payments", "payments"), ("bank", "settlements"), ("ledger", "ledger")]]
     compose("stop", "-t", "5", "connect")
-    time.sleep(15)
+    if os.getenv("PORTFOLIO_ROLE"):
+        print("Restarting Spark with the same S3 checkpoint", flush=True)
+        compose("restart", "-t", "5", "bronze")
+        time.sleep(45)
+    else:
+        time.sleep(15)
     output = compose("run", "--rm", "--no-deps", "-T", "-v", f"{ROOT / 'portfolio'}:/report:ro",
                      "--entrypoint", "/opt/spark/bin/spark-submit", "bronze", "--master", "local[2]",
                      "/report/extract.py", *map(str, counts), capture=True)
+    print(next(line for line in output.splitlines() if line.startswith('{"kafka":')), flush=True)
     payload = next(line[7:] for line in output.splitlines() if line.startswith("REPORT "))
     report = json.loads(payload)
     report["duration"] = round(time.monotonic() - start)

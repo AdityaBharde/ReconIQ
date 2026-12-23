@@ -28,6 +28,8 @@ services:
     depends_on:
       create-topics: {condition: service_completed_successfully}
     environment:
+      BRONZE_TOPICS: ${BRONZE_TOPICS:-reconiq.payments,reconiq.settlements,reconiq.ledger}
+      BRONZE_DATASET: ${BRONZE_DATASET:-events}
       BRONZE_BUCKET: ${BRONZE_BUCKET:-}
       BRONZE_REGION: ${BRONZE_REGION:-ap-south-1}
       BRONZE_TRIGGER: ${BRONZE_TRIGGER:-30 seconds}
