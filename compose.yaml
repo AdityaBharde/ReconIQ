@@ -1,10 +1,95 @@
 name: reconiq
+include:
+  - infrastructure/kafka/compose.kafka.yml
+
+x-source-db: &source-db
+  command: [postgres, -c, wal_level=logical]
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+x-simulator: &simulator
+  build: ./simulators
+  restart: unless-stopped
+  environment:
+    PGPASSWORD: ${SIM_PASSWORD:-local-demo}
+  volumes:
+    - ./config:/app/config:ro
+
 services:
+  bronze:
+    build: ./bronze
+    image: reconiq-bronze:local
+    restart: unless-stopped
+    depends_on:
+      create-topics: {condition: service_completed_successfully}
+    environment:
+      BRONZE_BUCKET: ${BRONZE_BUCKET:-}
+      BRONZE_REGION: ${BRONZE_REGION:-ap-south-1}
+      BRONZE_TRIGGER: ${BRONZE_TRIGGER:-30 seconds}
+      AWS_ACCESS_KEY_ID: ${BRONZE_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BRONZE_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${BRONZE_SESSION_TOKEN:-}
+    volumes:
+      - bronze-data:/lake
+
+  payments-db:
+    <<: *source-db
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_PASSWORD: ${SIM_PASSWORD:-local-demo}
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+      - ./database/payments.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  payment-gateway:
+    <<: *simulator
+    command: ["python", "-m", "simulators.payment_gateway.producer"]
+    depends_on:
+      payments-db: {condition: service_healthy}
+
+  bank-db:
+    <<: *source-db
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_PASSWORD: ${SIM_PASSWORD:-local-demo}
+    volumes:
+      - bank-data:/var/lib/postgresql/data
+      - ./database/settlements.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  banking-system:
+    <<: *simulator
+    command: ["python", "-m", "simulators.banking_system.producer"]
+    depends_on:
+      payments-db: {condition: service_healthy}
+      bank-db: {condition: service_healthy}
+
+  ledger-db:
+    <<: *source-db
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_PASSWORD: ${SIM_PASSWORD:-local-demo}
+    volumes:
+      - ledger-data:/var/lib/postgresql/data
+      - ./database/ledger.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  ledger-system:
+    <<: *simulator
+    command: ["python", "-m", "simulators.ledger_system.producer"]
+    depends_on:
+      payments-db: {condition: service_healthy}
+      ledger-db: {condition: service_healthy}
+
   warehouse:
+    profiles: [etl, warehouse]
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: recon
-      POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD:?Set WAREHOUSE_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD:-}
       POSTGRES_DB: recon
     ports:
       - "127.0.0.1:55439:5432"
@@ -39,3 +124,7 @@ services:
 volumes:
   warehouse:
   airflow:
+  payments-data:
+  bank-data:
+  ledger-data:
+  bronze-data:

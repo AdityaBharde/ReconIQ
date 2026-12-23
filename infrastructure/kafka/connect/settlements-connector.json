@@ -1,0 +1,27 @@
+{
+  "name": "banking-postgres-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "bank-db",
+    "database.port": "5432",
+    "database.user": "postgres",
+    "database.dbname": "bank",
+    "plugin.name": "pgoutput",
+    "slot.name": "reconiq_settlements",
+    "publication.name": "reconiq_settlements",
+    "publication.autocreate.mode": "filtered",
+    "table.include.list": "public.settlements",
+    "topic.prefix": "bank",
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "string",
+    "message.key.columns": "public.settlements:transaction_id",
+    "transforms": "key,route",
+    "transforms.key.type": "org.apache.kafka.connect.transforms.ExtractField$Key",
+    "transforms.key.field": "transaction_id",
+    "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+    "transforms.route.regex": "bank\\.public\\.settlements",
+    "transforms.route.replacement": "reconiq.settlements",
+    "tombstones.on.delete": "false",
+    "retriable.restart.connector.wait.ms": "5000"
+  }
+}

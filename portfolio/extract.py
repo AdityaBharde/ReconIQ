@@ -1,0 +1,16 @@
+"""Read only the isolated demo Delta table after an exact Kafka audit."""
+import json
+import sys
+sys.path[:0] = ["/report", "/opt/bronze"]
+from main import TABLE, audit, session
+
+spark = session()
+try:
+    audit(spark, None)
+    rows = spark.read.format("delta").load(TABLE).selectExpr(
+        "topic", "CAST(value AS STRING) AS payload",
+        "unix_millis(ingested_at) - unix_millis(timestamp) AS latency")
+    from reconcile import reconcile
+    print("REPORT " + json.dumps(reconcile(rows.toLocalIterator(), list(map(int, sys.argv[1:])))))
+finally:
+    spark.stop()

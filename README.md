@@ -1,5 +1,9 @@
 # ReconIQ
 
+## Recruiter demo
+
+See [the verified portfolio](portfolio/README.md) for the scheduled Kafka-to-Delta reconciliation report and deployment instructions.
+
 See [Dashboard, identity and CI setup](docs/OPERATIONS.md). API requests require a signed access token, including requests from Swagger UI.
 
 Synthetic financial reconciliation and reporting for a single workstation. PySpark performs ETL and three-way matching. Airflow orchestrates daily batches. DuckDB stores local state, evidence and drafts. PostgreSQL stores approved reporting snapshots. The rules are illustrative and do not implement an official RBI submission.

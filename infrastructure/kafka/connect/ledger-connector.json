@@ -1,0 +1,27 @@
+{
+  "name": "ledger-postgres-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "ledger-db",
+    "database.port": "5432",
+    "database.user": "postgres",
+    "database.dbname": "ledger",
+    "plugin.name": "pgoutput",
+    "slot.name": "reconiq_ledger",
+    "publication.name": "reconiq_ledger",
+    "publication.autocreate.mode": "filtered",
+    "table.include.list": "public.ledger",
+    "topic.prefix": "ledger",
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "string",
+    "message.key.columns": "public.ledger:transaction_id",
+    "transforms": "key,route",
+    "transforms.key.type": "org.apache.kafka.connect.transforms.ExtractField$Key",
+    "transforms.key.field": "transaction_id",
+    "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+    "transforms.route.regex": "ledger\\.public\\.ledger",
+    "transforms.route.replacement": "reconiq.ledger",
+    "tombstones.on.delete": "false",
+    "retriable.restart.connector.wait.ms": "5000"
+  }
+}

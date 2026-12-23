@@ -1,0 +1,17 @@
+transactions_per_second: 10
+failure_percent: 3
+# Local hour in India and multiplier starting at that hour
+hourly_multipliers: {0: 0.4, 7: 0.8, 10: 1, 18: 1.5, 23: 0.7}
+scenarios:
+  normal: 90
+  delayed_settlement: 3
+  missing_settlement: 2
+  amount_mismatch: 2
+  duplicate: 1
+  missing_ledger: 1
+  invalid: 1
+# Inclusive bounds in seconds
+delays:
+  bank: [2, 12]
+  delayed_bank: [60, 180]
+  ledger: [1, 8]
