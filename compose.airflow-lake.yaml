@@ -1,0 +1,38 @@
+services:
+  lake-airflow:
+    build:
+      context: .
+      dockerfile: lakehouse/airflow.Dockerfile
+      args:
+        INSTALL_DBT: ${LAKE_DBT_ENABLED:-false}
+    user: "185:0"
+    profiles: [lake-airflow]
+    restart: unless-stopped
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        airflow db migrate
+        airflow pools set lakehouse_writer 1 "One lake writer at a time"
+        exec airflow scheduler
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/lake-dags
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+      BRONZE_DATASET: ${BRONZE_DATASET:-events}
+      LAKE_MONITOR_STREAM: ${LAKE_MONITOR_STREAM:-false}
+      LAKE_DBT_ENABLED: ${LAKE_DBT_ENABLED:-false}
+      RECONIQ_ANALYTICS_BUCKET: ${RECONIQ_ANALYTICS_BUCKET:-}
+      RECONIQ_GLUE_DATABASE: ${RECONIQ_GLUE_DATABASE:-reconiq_lake}
+      RECONIQ_ATHENA_WORKGROUP: ${RECONIQ_ATHENA_WORKGROUP:-}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      OPENLINEAGE_URL: ${OPENLINEAGE_URL:-}
+      LAKE_ALERT_WEBHOOK: ${LAKE_ALERT_WEBHOOK:-}
+    volumes:
+      - ./:/opt/lake:ro
+      - ./lakehouse/lake_dag.py:/opt/lake-dags/lake_dag.py:ro
+      - bronze-data:/lake
+      - lake-airflow-data:/opt/airflow
+volumes:
+  lake-airflow-data:

@@ -1,0 +1,84 @@
+name: Publish Bronze image to ECR
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Registry environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+      restore_digest:
+        description: Existing repository digest to republish as a rollback release
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ecr-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    environment: ecr-${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ECR_ROLE_ARN: ${{ vars.ECR_ROLE_ARN }}
+      ECR_REGION: ${{ vars.ECR_REGION }}
+      TARGET: ${{ inputs.target }}
+      RESTORE_DIGEST: ${{ inputs.restore_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate environment and request
+        shell: bash
+        run: |
+          if [[ -z "$ECR_ROLE_ARN" || -z "$ECR_REGION" ]]; then
+            echo 'Configure ECR_ROLE_ARN and ECR_REGION on this environment first.'
+            exit 1
+          fi
+          if [[ -n "$RESTORE_DIGEST" && ! "$RESTORE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'The rollback input must be an existing SHA-256 image digest.'
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.ECR_ROLE_ARN }}
+          aws-region: ${{ vars.ECR_REGION }}
+          role-session-name: reconiq-ecr-${{ github.run_id }}
+      - name: Push or restore a release
+        shell: bash
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$ECR_REGION.amazonaws.com"
+          repository="reconiq-$TARGET/bronze"
+          tag="run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if [[ -n "$RESTORE_DIGEST" ]]; then
+            tag="rollback-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            manifest=$(aws ecr batch-get-image --repository-name "$repository" \
+              --image-ids imageDigest="$RESTORE_DIGEST" --query 'images[0].imageManifest' --output text)
+            if [[ -z "$manifest" || "$manifest" == "None" ]]; then
+              echo 'Digest does not exist in the target repository.'
+              exit 1
+            fi
+            aws ecr put-image --repository-name "$repository" --image-tag "$tag" \
+              --image-manifest "$manifest" --image-digest "$RESTORE_DIGEST" >/dev/null
+          else
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            image="$registry/$repository:$tag"
+            docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$image" bronze
+            docker push "$image"
+          fi
+          digest=$(aws ecr describe-images --repository-name "$repository" --image-ids imageTag="$tag" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'ECR did not resolve the release to a digest.'
+            exit 1
+          fi
+          printf 'Release `%s:%s`\n\nPinned image `%s@%s`\n' \
+            "$registry/$repository" "$tag" "$registry/$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"

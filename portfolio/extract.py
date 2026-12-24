@@ -1,8 +1,9 @@
 """Read only the isolated demo Delta table after an exact Kafka audit."""
 import json
+import os
 import sys
-sys.path[:0] = ["/report", "/opt/bronze"]
-from main import BUCKET, TABLE, audit, session
+sys.path[:0] = ["/report", "/opt/bronze", "/opt/reconiq"]
+from main import BUCKET, NAME, ROOT, TABLE, audit, session
 
 spark = session()
 try:
@@ -14,6 +15,9 @@ try:
     from reconcile import reconcile
     report = reconcile(rows.toLocalIterator(), list(map(int, sys.argv[1:])))
     report["storage"] = "Amazon S3" if BUCKET else "Local volume"
-    print("REPORT " + json.dumps(report))
+    if os.getenv("PORTFOLIO_GOLD") == "true":
+        from lakehouse.report import export_gold
+        report["gold"] = export_gold(spark, TABLE, ROOT, NAME)
+    print("REPORT " + json.dumps(report, default=str))
 finally:
     spark.stop()

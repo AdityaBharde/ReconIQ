@@ -1,0 +1,6 @@
+target/
+logs/
+.dbt/
+dbt_packages/
+.venv/
+.user.yml

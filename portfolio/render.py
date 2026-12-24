@@ -21,7 +21,7 @@ def render():
     site.mkdir(exist_ok=True)
     template = (HERE / "index.html").read_text(encoding="utf-8")
     template = template.replace("__STYLE__", (HERE / "dashboard.css").read_text(encoding="utf-8"))
-    template = template.replace("__SCRIPT__", (HERE / "dashboard.js").read_text(encoding="utf-8"))
+    template = template.replace("__SCRIPT__", (HERE / "dashboard.js").read_text(encoding="utf-8") + "\n" + (HERE / "analytics.js").read_text(encoding="utf-8"))
     data = json.dumps(report, separators=(",", ":")).replace("<", "\\u003c")
     (site / "index.html").write_text(template.replace("__REPORT__", data), encoding="utf-8")
 

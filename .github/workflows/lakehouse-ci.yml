@@ -1,0 +1,58 @@
+name: Lakehouse checks
+on:
+  push:
+    branches: ['release/**']
+  pull_request:
+    paths: ['bronze/**', 'silver/**', 'gold/**', 'lakehouse/**', 'warehouse/**', 'portfolio/**', 'tests/**', 'infrastructure/**', 'compose*.yaml', '.github/workflows/lakehouse-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install coverage ruff
+      - run: ruff check --select E9,F63,F7,F82 silver gold lakehouse
+      - run: coverage run --source silver,gold,lakehouse,portfolio -m unittest tests.silver_checks tests.portfolio_checks tests.lake_checks tests.anomaly_checks
+      - run: coverage xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lakehouse-coverage
+          path: coverage.xml
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.10.5'
+      - run: terraform -chdir=infrastructure/aws init -backend=false
+      - run: terraform -chdir=infrastructure/aws validate
+      - run: terraform -chdir=infrastructure/aws test
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker compose build bronze
+      - name: Verify incremental Silver and Gold behavior
+        run: |
+          for script in silver_delta gold_checks; do
+            docker run --rm -e PYTHONPATH=/repo -v "$PWD:/repo:ro" --entrypoint /opt/spark/bin/spark-submit reconiq-bronze:local --master 'local[2]' "/repo/tests/$script.py"
+          done
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: reconiq-bronze:local
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Verify the full Kafka to Gold path
+        run: python portfolio/run.py
+        env:
+          PORTFOLIO_GOLD: 'true'
+      - run: python portfolio/render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gold-demo
+          path: work/portfolio/site/index.html

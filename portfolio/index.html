@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ReconIQ · Payment intelligence</title>
+<title>ReconIQ Ã‚Â· Payment intelligence</title>
 <style>__STYLE__</style>
 </head>
 <body>
 <header><div class="wrap row">
   <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#62e2c4"/><path d="M9 25V11h10a6 6 0 0 1 0 12h-2l8 6M10 18h8" fill="none" stroke="#0c2333" stroke-width="3.5"/></svg>Recon<span>IQ</span></div>
-  <nav aria-label="Workspace"><a href="#overview">Overview</a><a href="#transactions">Transactions</a><a href="#pipeline">Pipeline</a><a href="#lab">Failure lab</a></nav>
-  <div class="demo">Synthetic data · INR</div>
+  <nav aria-label="Workspace"><a href="#overview">Overview</a><a href="#transactions">Transactions</a><a href="#pipeline">Pipeline</a><a href="#analytics" id="goldNav" hidden>Gold Analytics</a><a href="#lab">Failure lab</a></nav>
+  <div class="demo">Synthetic data Ã‚Â· INR</div>
 </div></header>
 <main class="wrap">
   <div class="row heading"><div><div class="eyebrow" id="kicker"></div><h1 id="title"></h1></div>
@@ -25,8 +25,8 @@
       </article>
       <article><h2>Exception breakdown</h2><p>Select a category to investigate payments.</p><div id="bars"></div></article>
     </div>
-    <div class="banner row"><div><h2>Follow a payment through the pipeline</h2><div id="example"></div></div><button id="trace">Trace payment →</button></div>
-    <article><div class="row"><h2>Pipeline health</h2><a href="#pipeline">View run details →</a></div><div id="health" class="stats"></div></article>
+    <div class="banner row"><div><h2>Follow a payment through the pipeline</h2><div id="example"></div></div><button id="trace">Trace payment Ã¢â€ â€™</button></div>
+    <article><div class="row"><h2>Pipeline health</h2><a href="#pipeline">View run details Ã¢â€ â€™</a></div><div id="health" class="stats"></div></article>
   </section>
   <section id="transactions" hidden>
     <article><div class="row"><h2>Three-way reconciliation</h2><div class="tools">
@@ -42,9 +42,10 @@
       <div id="stages"></div><div id="stage" aria-live="polite"></div></article>
     <article><h2>Data quality checks</h2><div id="quality"></div></article>
     <article><h2>Recent verified batches</h2><p>Independent simulations. History shows up to seven cached runs.</p>
-      <div class="scroll"><table><thead><tr><th>Verified · UTC</th><th>Events</th><th>Duration</th><th>Events / sec¹</th><th>P95 delay</th><th>Match rate</th></tr></thead><tbody id="history"></tbody></table></div>
-      <small>¹ End-to-end average includes startup, scheduled delays and validation. P95 measures Kafka timestamp to Spark batch start.</small></article>
+      <div class="scroll"><table><thead><tr><th>Verified Ã‚Â· UTC</th><th>Events</th><th>Duration</th><th>Events / secÃ‚Â¹</th><th>P95 delay</th><th>Match rate</th></tr></thead><tbody id="history"></tbody></table></div>
+      <small>Ã‚Â¹ End-to-end average includes startup, scheduled delays and validation. P95 measures Kafka timestamp to Spark batch start.</small></article>
   </section>
+  <section id="analytics" hidden></section>
   <section id="lab" hidden>
     <div class="banner"><h2>Browser simulation</h2>Start from a matched payment and change one condition. The verified report and cloud data stay unchanged.</div>
     <div class="pair lab"><article><h2>Choose a scenario</h2><div id="scenarios"></div><button id="reset">Reset to matched</button></article>
@@ -52,9 +53,9 @@
         <div id="controls"></div><div id="labresult" aria-live="polite"></div>
       </article></div>
   </section>
-  <footer class="row"><span>ReconIQ · Synthetic payments · All times UTC</span><span>PostgreSQL / Debezium / Kafka / Spark / Delta Lake</span></footer>
+  <footer class="row"><span>ReconIQ Ã‚Â· Synthetic payments Ã‚Â· All times UTC</span><span>PostgreSQL / Debezium / Kafka / Spark / Delta Lake</span></footer>
 </main>
-<dialog id="detail" aria-labelledby="traceTitle"><div class="row"><div class="eyebrow">Transaction trace</div><button id="close">Close ×</button></div><div id="journey"></div></dialog>
+<dialog id="detail" aria-labelledby="traceTitle"><div class="row"><div class="eyebrow">Transaction trace</div><button id="close">Close Ãƒâ€”</button></div><div id="journey"></div></dialog>
 <script>const data=__REPORT__;</script>
 <script>__SCRIPT__</script>
 </body></html>

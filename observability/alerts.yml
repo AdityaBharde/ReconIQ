@@ -1,0 +1,24 @@
+groups:
+  - name: ReconIQ
+    rules:
+      - alert: ReconIQSourceUnavailable
+        expr: reconiq_connector_running == 0 or reconiq_wal_slot_active == 0 or reconiq_kafka_probe_up == 0 or up{job="reconiq"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: A ReconIQ source or monitoring endpoint is unavailable
+      - alert: ReconIQWalRetention
+        expr: reconiq_wal_lag_bytes > 268435456
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: PostgreSQL is retaining more than 256 MiB of WAL
+      - alert: ReconIQBronzeStale
+        expr: time() - reconiq_spark_last_batch_timestamp > 300 or absent(reconiq_spark_last_batch_timestamp)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Recent successful Spark progress is missing

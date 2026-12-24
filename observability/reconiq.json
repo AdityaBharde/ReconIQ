@@ -1,0 +1,114 @@
+{
+  "id": null,
+  "uid": "reconiq-pipeline",
+  "title": "ReconIQ pipeline",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "title": "Kafka records per second",
+      "id": 1,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(topic)(rate(reconiq_kafka_next_offset[5m]))"
+        }
+      ]
+    },
+    {
+      "title": "Connector and replication status",
+      "id": 2,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "reconiq_connector_running or reconiq_wal_slot_active"
+        }
+      ]
+    },
+    {
+      "title": "WAL lag",
+      "id": 3,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "reconiq_wal_lag_bytes"
+        }
+      ]
+    },
+    {
+      "title": "Spark input lag",
+      "id": 4,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "reconiq_spark_lag_offsets"
+        }
+      ]
+    },
+    {
+      "title": "Spark processing time in milliseconds",
+      "id": 5,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "reconiq_spark_processing_ms"
+        }
+      ]
+    },
+    {
+      "title": "Spark rows per second",
+      "id": 6,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "reconiq_spark_rows_per_second"
+        }
+      ]
+    }
+  ]
+}

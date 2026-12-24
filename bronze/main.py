@@ -4,6 +4,8 @@ import os
 import sys
 import time
 
+from pathlib import Path
+
 from pyspark.sql import SparkSession, functions as F
 
 BROKERS = "kafka:9092"
@@ -60,11 +62,25 @@ def stream(spark):
             continue
         last = p["timestamp"]
         source = p["sources"][0]
-        print(json.dumps(dict(batch=p["batchId"], rows=p["numInputRows"],
+        progress = dict(batch=p["batchId"], rows=p["numInputRows"],
                               rows_per_second=p["processedRowsPerSecond"],
                               processing_ms=p["durationMs"].get("triggerExecution"),
                               latency=p.get("observedMetrics"), kafka=source.get("metrics"),
-                              end_offsets=source.get("endOffset"))), flush=True)
+                              end_offsets=source.get("endOffset"))
+        metrics = source.get("metrics") or {}
+        try:
+            progress["lag_offsets"] = int(metrics["maxOffsetsBehindLatest"])
+        except (KeyError, TypeError, ValueError):
+            pass
+        print(json.dumps(progress), flush=True)
+        path = os.getenv("BRONZE_PROGRESS_FILE")
+        if path:
+            target = Path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            progress["last_batch_timestamp"] = time.time()
+            temp = target.with_suffix(".tmp")
+            temp.write_text(json.dumps(progress), encoding="utf-8")
+            temp.replace(target)
 
 
 def audit(spark, expected):

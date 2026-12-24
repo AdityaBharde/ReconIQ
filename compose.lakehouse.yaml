@@ -1,0 +1,9 @@
+# docker compose -f compose.yaml -f compose.lakehouse.yaml run --rm bronze all
+services:
+  bronze:
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "/opt/lake/lakehouse/batch.py"]
+    volumes:
+      - ./:/opt/lake:ro
+    environment:
+      OPENLINEAGE_URL: ${OPENLINEAGE_URL:-}
+      PYTHONPATH: /opt/lake

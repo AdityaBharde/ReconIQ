@@ -4,6 +4,15 @@ on:
     branches: [main]
     paths: ['portfolio/**', '.github/workflows/portfolio.yml']
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Build and upload the report without publishing
+        type: boolean
+        default: true
+      verify_gold:
+        description: Include Silver and Gold for this run
+        type: boolean
+        default: false
   schedule:
     - cron: '17 3 * * *'
 
@@ -68,6 +77,7 @@ jobs:
           role-session-name: reconiq-${{ github.run_id }}
       - run: python portfolio/run.py
         env:
+          PORTFOLIO_GOLD: ${{ (github.event_name == 'workflow_dispatch' && inputs.verify_gold) && 'true' || vars.PORTFOLIO_GOLD }}
           PORTFOLIO_ROLE: ${{ vars.BRONZE_ROLE_ARN }}
       - run: python portfolio/render.py
       - uses: actions/upload-artifact@v4
@@ -79,7 +89,7 @@ jobs:
 
   azure:
     needs: batch
-    if: vars.PORTFOLIO_HOST == 'azure'
+    if: vars.PORTFOLIO_HOST == 'azure' && (github.event_name != 'workflow_dispatch' || !inputs.verify_only)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -98,7 +108,7 @@ jobs:
 
   pages:
     needs: batch
-    if: vars.PORTFOLIO_HOST == 'pages'
+    if: vars.PORTFOLIO_HOST == 'pages' && (github.event_name != 'workflow_dispatch' || !inputs.verify_only)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

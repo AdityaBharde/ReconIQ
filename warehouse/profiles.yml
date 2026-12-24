@@ -1,0 +1,23 @@
+reconiq_athena:
+  target: "{{ env_var('RECONIQ_DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: athena
+      database: awsdatacatalog
+      schema: reconiq_analytics_dev
+      region_name: "{{ env_var('AWS_REGION', 'ap-south-1') }}"
+      work_group: "{{ env_var('RECONIQ_ATHENA_WORKGROUP', 'primary') }}"
+      s3_staging_dir: "s3://{{ env_var('RECONIQ_ANALYTICS_BUCKET') }}/athena-results/dev/"
+      s3_data_dir: "s3://{{ env_var('RECONIQ_ANALYTICS_BUCKET') }}/warehouse/dev/"
+      s3_data_naming: table_unique
+      threads: 2
+    prod:
+      type: athena
+      database: awsdatacatalog
+      schema: reconiq_analytics
+      region_name: "{{ env_var('AWS_REGION', 'ap-south-1') }}"
+      work_group: "{{ env_var('RECONIQ_ATHENA_WORKGROUP') }}"
+      s3_staging_dir: "s3://{{ env_var('RECONIQ_ANALYTICS_BUCKET') }}/athena-results/prod/"
+      s3_data_dir: "s3://{{ env_var('RECONIQ_ANALYTICS_BUCKET') }}/warehouse/prod/"
+      s3_data_naming: table_unique
+      threads: 2

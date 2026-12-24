@@ -75,8 +75,12 @@ def run():
         time.sleep(45)
     else:
         time.sleep(15)
+    extra = []
+    if os.getenv("PORTFOLIO_GOLD") == "true":
+        extra = ["-e", "PORTFOLIO_GOLD=true", "-e", "PYTHONPATH=/opt/reconiq",
+                 "-v", f"{ROOT}:/opt/reconiq:ro"]
     output = compose("run", "--rm", "--no-deps", "-T", "-v", f"{ROOT / 'portfolio'}:/report:ro",
-                     "--entrypoint", "/opt/spark/bin/spark-submit", "bronze", "--master", "local[2]",
+                     *extra, "--entrypoint", "/opt/spark/bin/spark-submit", "bronze", "--master", "local[2]",
                      "/report/extract.py", *map(str, counts), capture=True)
     print(next(line for line in output.splitlines() if line.startswith('{"kafka":')), flush=True)
     payload = next(line[7:] for line in output.splitlines() if line.startswith("REPORT "))

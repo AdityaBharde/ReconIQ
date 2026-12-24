@@ -1,0 +1,5 @@
+bucket       = "reconiq-tfstate-REPLACE_ACCOUNT-ap-south-1"
+key          = "registry/dev/terraform.tfstate"
+region       = "ap-south-1"
+encrypt      = true
+use_lockfile = true

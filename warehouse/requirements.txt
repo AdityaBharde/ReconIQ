@@ -1,0 +1,2 @@
+dbt-athena==1.11.3
+dbt-core>=1.11,<1.12

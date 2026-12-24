@@ -1,0 +1,74 @@
+version: 2
+models:
+  - name: dim_merchant
+    description: Type 2 history of merchant names observed by dbt.
+    columns:
+      - name: merchant_key
+        tests: [unique, not_null]
+      - name: merchant_id
+        tests: [not_null]
+  - name: dim_date
+    description: Calendar attributes for dates present in source and decision records.
+    columns:
+      - name: date_key
+        tests: [unique, not_null]
+  - name: dim_payment_method
+    description: Observed payment methods.
+    columns:
+      - name: payment_method_key
+        tests: [unique, not_null]
+  - name: dim_currency
+    description: Observed ISO currency codes.
+    columns:
+      - name: currency_key
+        tests: [unique, not_null]
+  - name: fact_transactions
+    description: One current CDC state per gateway payment, including tombstones.
+    columns:
+      - name: transaction_key
+        tests: [unique, not_null]
+      - name: merchant_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_merchant')
+                field: merchant_key
+      - name: date_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: payment_method_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_payment_method')
+                field: payment_method_key
+  - name: fact_settlements
+    description: One current CDC state per bank posting, preserving partial and repeated settlements.
+    columns:
+      - name: settlement_key
+        tests: [unique, not_null]
+      - name: currency_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_currency')
+                field: currency_key
+  - name: fact_reconciliation
+    description: One row per immutable automated reconciliation decision.
+    columns:
+      - name: decision_id
+        tests: [unique, not_null]
+      - name: date_key
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+  - name: fact_exceptions
+    description: Currently outstanding Gold exceptions enriched with historical decision keys.
+    columns:
+      - name: decision_id
+        tests: [unique, not_null]

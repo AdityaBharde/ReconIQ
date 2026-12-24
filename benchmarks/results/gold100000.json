@@ -1,0 +1,19 @@
+{
+  "scope": "Gold decision rules over synthetic Spark range inputs; excludes ingestion and Delta writes",
+  "transactions": 100000,
+  "outcomes": {
+    "MISSING_SETTLEMENT": 1000,
+    "POSTINGS_MATCH": 98000,
+    "BANK_AMOUNT_MISMATCH": 1000
+  },
+  "exposure_inr": "101000.00",
+  "wall_seconds": 11.446,
+  "transactions_per_second": 8736.7,
+  "spark": "3.5.5",
+  "master": "local[2]",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.29",
+  "input_partitions": 8,
+  "shuffle_partitions": 8,
+  "entered_compute_usd_per_hour": null,
+  "estimated_compute_usd_per_million": null
+}

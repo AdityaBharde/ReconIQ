@@ -1,0 +1,20 @@
+version: 2
+sources:
+  - name: lake
+    database: awsdatacatalog
+    schema: "{{ env_var('RECONIQ_GLUE_DATABASE', 'reconiq_lake') }}"
+    description: Delta tables registered natively in Glue with Athena engine 3.
+    tables:
+      - name: silver_payments
+        description: Latest validated payment state including source tombstones.
+      - name: silver_settlements
+        description: Latest validated settlement state including source tombstones.
+      - name: silver_ledger
+        description: Latest validated ledger state including source tombstones.
+      - name: gold_reconciliation_history
+        description: Append-only rule decisions with exposure and transaction lineage.
+      - name: gold_reconciled_transactions
+      - name: gold_pending_transactions
+      - name: gold_exceptions
+      - name: gold_financial_exposure
+      - name: gold_daily_metrics
