@@ -41,7 +41,7 @@ jobs:
           for script in silver_delta gold_checks; do
             docker run --rm -e PYTHONPATH=/repo -v "$PWD:/repo:ro" --entrypoint /opt/spark/bin/spark-submit reconiq-bronze:local --master 'local[2]' "/repo/tests/$script.py"
           done
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: reconiq-bronze:local
           severity: CRITICAL
